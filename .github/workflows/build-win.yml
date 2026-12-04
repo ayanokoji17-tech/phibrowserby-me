@@ -1,0 +1,44 @@
+name: Build Custom Phi Browser (Windows)
+
+on:
+  push:
+    branches: [ dev ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSVC C++ Compiler
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Download prebuilt Phi Framework (Phi.exe & chrome.dll)
+        shell: pwsh
+        run: |
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/phibrowser/phibrowser-framework/releases"
+          $winRelease = $release | Where-Object { $_.tag_name -like "win-v*" } | Select-Object -First 1
+          $asset = $winRelease.assets | Where-Object { $_.name -like "*.zip" } | Select-Object -First 1
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "framework.zip"
+          Expand-Archive -Path "framework.zip" -DestinationPath "dist" -Force
+
+      - name: Build custom phi_client.dll
+        shell: pwsh
+        run: |
+          python build-client.py
+          Copy-Item -Path "out\Release\phi_client.dll" -Destination "dist\" -Force
+
+      - name: Upload Finished Browser ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Custom-Phi-Browser-Win64
+          path: dist/
